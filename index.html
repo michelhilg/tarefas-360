@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Tarefas 360</title>
+<meta name="claude:search" content="Gerenciador de tarefas em português com quatro telas: quadro kanban, linha do tempo, calendário e resumo. Arraste os cartões, crie tarefas escrevendo uma frase e acompanhe projetos, pessoas, prazos e etapas. Visual verde com cartões coloridos por projeto.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312372D'/%3E%3Crect x='7' y='7' width='5' height='18' rx='1.5' fill='%23F0512D'/%3E%3Crect x='14' y='7' width='5' height='11' rx='1.5' fill='%23F5B31F'/%3E%3Crect x='21' y='7' width='5' height='7' rx='1.5' fill='%23DCE5E0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap">
+<style>
+/* ---------- Cores do app. As dos projetos ficam em PROJETOS, no começo do script ---------- */
+:root {
+  --fundo: #DCE5E0;
+  --menu: #12372D;
+  --letra: #10241D;
+  --hoje: #F0512D;
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--fundo); }
+body { overflow: clip; } /* nem o foco num campo rola a página */
+body { display: grid; place-items: center; color: var(--letra); font: 500 17px/1.25 Inter, system-ui, sans-serif; letter-spacing: -.011em; user-select: none; -webkit-user-select: none; }
+b, h1, h2 { font-weight: 600; }
+button, input, textarea { font: inherit; color: inherit; border: 0; background: none; padding: 0; outline: 0; resize: none; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+svg { display: block; overflow: visible; }
+
+/* O palco tem sempre 1440 x 900. O zoom ajusta ele ao tamanho da janela */
+#palco { --suave: #5B6F67; --linha: #C5D2CB; --mola: cubic-bezier(.2, .85, .25, 1); position: relative; width: 1440px; height: 900px; zoom: var(--escala, 1); }
+#palco > * { position: absolute; }
+
+/* ---------- Menu lateral ---------- */
+#faixa { left: -2000px; top: -1000px; width: 2232px; height: 3000px; background: var(--menu); }
+#menu { left: 0; top: 0; width: 232px; height: 900px; padding: 30px 16px; color: #DDEBE4; }
+#menu h1 { padding: 0 12px 26px; font-size: 25px; letter-spacing: -.03em; color: #fff; }
+#menu button { display: flex; align-items: center; gap: 12px; width: 200px; height: 44px; border-radius: 8px; padding: 0 12px; font-size: 18px; text-align: left; color: #BCD0C7; transition: background .2s, color .2s; }
+#menu button:hover { color: #fff; }
+#menu svg { flex: none; }
+#telas button[aria-pressed=true] { background: var(--fundo); color: var(--letra); font-weight: 600; }
+#projetos { margin-top: 34px; }
+#projetos i { flex: none; width: 14px; height: 14px; border-radius: 3px; background: var(--cor); }
+#projetos span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; outline: 0; }
+#projetos em { font-style: normal; color: #86A297; }
+#projetos button[aria-pressed=true] { color: #fff; background: rgba(255, 255, 255, .1); }
+[contenteditable=true] { text-overflow: clip !important; cursor: text; user-select: text; -webkit-user-select: text; box-shadow: 0 2px 0 currentColor; }
+#placar { position: absolute; left: 28px; bottom: 32px; width: 176px; font-size: 15px; color: #9DB5AB; }
+#placar b { display: block; margin-bottom: 8px; font-size: 44px; line-height: 1; letter-spacing: -.05em; color: #fff; }
+#placar div { height: 6px; margin-top: 12px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .16); }
+#placar i { display: block; height: 100%; background: #F5B31F; transition: width .5s var(--mola); }
+
+#menu #modo { position: absolute; left: 16px; bottom: 158px; height: auto; padding: 10px 12px; font-size: 15px; line-height: 1.3; box-shadow: 0 0 0 1px rgba(255, 255, 255, .22) inset; }
+#menu #modo:hover { background: rgba(255, 255, 255, .1); }
+
+/* ---------- Topo ---------- */
+#titulo { left: 264px; top: 28px; font-size: 36px; line-height: 44px; letter-spacing: -.04em; }
+#nova { right: 24px; top: 26px; width: 560px; height: 48px; border-radius: 10px; background: #fff; padding: 0 18px; font-size: 18px; box-shadow: 0 0 0 1px var(--linha); }
+#nova:focus { outline: 2px solid var(--menu); outline-offset: 0; }
+#nova::placeholder { color: #788B83; }
+
+/* ---------- O fundo de cada tela, desenhado atrás dos cartões ---------- */
+#cenario { left: 0; top: 0; animation: aparece .4s; }
+@keyframes aparece { from { opacity: 0; } }
+#cenario > * { position: absolute; white-space: nowrap; }
+#cenario .coluna { display: flex; gap: 9px; top: 104px; width: 276px; font-size: 19px; font-weight: 600; }
+#cenario .coluna em { font-style: normal; font-weight: 500; color: var(--suave); }
+#cenario .coluna button { margin-left: auto; font-size: 15px; font-weight: 500; color: var(--suave); text-decoration: underline; text-underline-offset: 3px; }
+#cenario .dica { width: 276px; white-space: normal; padding: 22px; border-radius: 10px; font-size: 17px; line-height: 1.4; color: var(--suave); box-shadow: 0 0 0 2px var(--linha) inset; }
+#cenario .setas { top: 32px; display: flex; gap: 6px; z-index: 3; }
+#cenario .setas button { min-width: 38px; height: 38px; border-radius: 8px; padding: 0 12px; font-weight: 600; box-shadow: 0 0 0 1px var(--linha) inset; }
+#cenario .setas button:hover { background: #fff; }
+#cenario .vertical { width: 1px; background: var(--linha); }
+#cenario .horizontal { height: 1px; background: var(--linha); }
+#cenario .descanso { background: rgba(16, 36, 29, .045); }
+#cenario .agora { width: 2px; background: var(--hoje); }
+#cenario .e-hoje { background: var(--hoje); color: #fff; border-radius: 7px; }
+#cenario .dia { text-align: center; font-size: 15px; line-height: 1.2; color: var(--suave); }
+#cenario .dia b { display: block; font-size: 22px; color: var(--letra); }
+#cenario .dia.e-hoje, #cenario .dia.e-hoje b { color: #fff; }
+#cenario .mais { font-size: 14px; text-align: right; color: var(--suave); }
+#cenario .grande { font-size: 62px; font-weight: 600; line-height: 1.02; letter-spacing: -.055em; }
+#cenario .pessoas { width: 340px; }
+#cenario .pessoas p { display: flex; justify-content: space-between; margin: 20px 0 8px; font-size: 18px; }
+#cenario .pessoas p > :first-child { outline: 0; }
+#cenario .pessoas p > :last-child { color: var(--suave); }
+#cenario .pessoas div { display: flex; gap: 3px; }
+#cenario .pessoas i { height: 26px; border-radius: 4px; background: var(--pessoa); }
+#cenario .pessoas i.entregue { opacity: .28; }
+
+/* ---------- Os cartões ----------
+   É sempre o mesmo cartão nas quatro telas. Ele só muda de lugar, de tamanho e de roupa. */
+#cartoes { left: 0; top: 0; }
+#cartoes.cortado { clip-path: polygon(-3000px 137px, 4400px 137px, 4400px 3000px, -3000px 3000px); }
+.cartao { position: absolute; background: #fff; border-radius: 10px; overflow: hidden; cursor: pointer; touch-action: none; box-shadow: 0 1px 2px rgba(16, 36, 29, .13); transition: left .6s var(--mola), top .6s var(--mola), width .6s var(--mola), height .6s var(--mola), background .35s, border-radius .4s, box-shadow .2s, opacity .3s; }
+.cartao > * { position: absolute; }
+.cartao:hover, .cartao:focus-visible { box-shadow: 0 0 0 2px var(--menu); outline: 0; }
+.cartao.na-mao { transition: box-shadow .2s; cursor: grabbing; }
+.cartao.na-mao, .cartao.levado { z-index: 60 !important; box-shadow: 0 18px 40px rgba(16, 36, 29, .3); }
+.cartao.apagado { opacity: .16; }
+.cartao.escondido { opacity: 0; pointer-events: none; }
+.rolando .cartao { transition: none; }
+.cartao .capa { left: 0; top: 0; width: 100%; height: 88px; overflow: hidden; transition: opacity .25s; }
+.capa svg { width: 100%; height: 100%; }
+.cartao .texto { left: 15px; bottom: 13px; width: 246px; transition: opacity .22s .16s; }
+.cartao h2 { display: flex; align-items: center; height: 46px; font-size: 19px; line-height: 1.2; letter-spacing: -.022em; overflow: hidden; overflow-wrap: anywhere; }
+.cartao .rodape { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 15px; white-space: nowrap; color: var(--suave); }
+.cartao .rodape i { width: 11px; height: 11px; border-radius: 3px; background: var(--cor); }
+.cartao .rodape .vence { color: #C4310F; font-weight: 600; }
+.cartao .rodape b { display: grid; place-items: center; width: 27px; height: 27px; margin-left: auto; border-radius: 50%; font-size: 12px; font-weight: 700; letter-spacing: 0; color: #fff; background: var(--pessoa); }
+.cartao .curto { left: 11px; right: 8px; top: 0; height: 100%; display: flex; align-items: center; font-size: 16px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; color: var(--sobre); opacity: 0; transition: opacity .15s; }
+.cartao .curto span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Tarefa entregue, no quadro */
+.feito h2 { color: var(--suave); }
+.feito .rodape i { width: 18px; height: 18px; border-radius: 50%; background: #12876F url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.300l2.700 2.700 5.300-5.700' fill='none' stroke='%23fff' stroke-width='2.200' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+
+/* Fora do quadro, o cartão vira uma barra na cor do projeto */
+#palco:not(.quadro) .cartao { background: var(--cor); border-radius: 6px; box-shadow: none; }
+#palco:not(.quadro) .cartao:focus-visible { box-shadow: 0 0 0 2px var(--menu); }
+#palco:not(.quadro) :is(.texto, .cartao .capa) { opacity: 0 !important; transition-delay: 0s; transition-duration: .12s; }
+#palco:not(.quadro) .curto { opacity: 1; transition: opacity .25s .28s; }
+/* Cor clara: o que já foi entregue. No resumo é o contrário, para o entregue saltar aos olhos */
+#palco:is(.linha, .calendario) .cartao.feito, #palco.resumo .cartao:not(.feito) { background: var(--clara); }
+#palco:is(.linha, .calendario) .feito .curto, #palco.resumo .cartao:not(.feito) .curto { color: var(--letra); }
+#palco.resumo .curto span { white-space: normal; line-height: 1.15; }
+
+/* ---------- Painel da tarefa ---------- */
+#painel { right: -1000px; top: -1000px; width: 1470px; height: 3000px; background: #fff; z-index: 70; transform: translateX(480px); visibility: hidden; transition: transform .42s var(--mola), visibility 0s .42s; box-shadow: -20px 0 60px rgba(16, 36, 29, .18); }
+#painel.aberto { transform: none; visibility: visible; transition: transform .42s var(--mola); }
+#folha { position: absolute; left: 0; top: 1000px; width: 470px; height: 900px; }
+#folha > * { position: absolute; }
+#folha .capa { left: 0; top: 0; width: 470px; height: 176px; overflow: hidden; }
+#folha::after { content: ""; position: absolute; left: 469px; top: 0; width: 1000px; height: 176px; background: var(--cor); }
+#fechar { right: 18px; top: 18px; width: 42px; height: 42px; border-radius: 50%; background: #fff; font-size: 24px; line-height: 1; }
+#campos { left: 30px; top: 204px; width: 410px; height: 640px; }
+#campos textarea { width: 100%; height: 72px; font-size: 31px; font-weight: 600; line-height: 1.12; letter-spacing: -.035em; }
+#campos .opcoes { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+#campos .opcoes button { max-width: 200px; height: 36px; border-radius: 7px; padding: 0 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; background: #EDF2EF; color: var(--suave); }
+#campos .opcoes button[aria-pressed=true] { background: var(--cor); color: var(--sobre, #fff); font-weight: 600; }
+#campos label { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--suave); }
+#campos input[type=date] { font-size: 17px; color: var(--letra); }
+#etapas { margin-top: 18px; border-top: 1px solid var(--linha); padding-top: 6px; max-height: 226px; overflow: auto; overscroll-behavior: contain; }
+#etapas button { display: flex; align-items: center; gap: 12px; width: 100%; height: 42px; font-size: 18px; text-align: left; }
+#etapas i { flex: none; width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 0 0 2px var(--linha) inset; }
+#etapas button[aria-pressed=true] { color: var(--suave); text-decoration: line-through; }
+#etapas button[aria-pressed=true] i { box-shadow: none; background: var(--cor); }
+#etapas button:focus-visible { outline-offset: -3px; }
+#nova-etapa { width: 100%; height: 42px; font-size: 18px; }
+#apagar, #por-capa { bottom: 26px; font-size: 16px; }
+#apagar { left: 30px; color: #C4310F; }
+#por-capa { right: 30px; color: var(--suave); }
+
+/* ---------- Aviso com desfazer ---------- */
+#aviso { left: 264px; bottom: 22px; z-index: 80; display: none; gap: 18px; border-radius: 9px; padding: 13px 18px; background: var(--letra); color: #fff; }
+#aviso.aberto { display: flex; }
+#aviso button { font-weight: 600; color: #F5B31F; }
+
+#estado { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 90; max-width: 92vw; padding: 8px 16px; border-radius: 10px; background: #fff; color: #10241D; font-size: 14px; font-weight: 700; box-shadow: 0 6px 24px rgba(0, 0, 0, .28); }
+#estado:empty { display: none; }
+.abrindo #palco { visibility: hidden; }
+
+/* Tecla H: esconde o botão do exemplo e o cursor, para gravar a tela */
+.gravando, .gravando * { cursor: none !important; }
+.gravando #menu #modo { display: none; }
+</style>
+</head>
+<body class="abrindo">
+
+<main id="palco" class="quadro">
+  <i id="faixa"></i>
+  <nav id="menu">
+    <h1>Tarefas 360</h1>
+    <div id="telas"></div>
+    <div id="projetos"></div>
+    <button id="modo" title="Troca entre o exemplo e o seu (tecla M)"></button>
+    <div id="placar"><b></b><span>entregues</span><div><i></i></div></div>
+  </nav>
+  <b id="titulo"></b>
+  <input id="nova" aria-label="Nova tarefa" maxlength="90" autocomplete="off">
+  <div id="cenario"></div>
+  <div id="cartoes"></div>
+  <aside id="painel">
+    <div id="folha">
+      <div class="capa"></div>
+      <button id="fechar" aria-label="Fechar">×</button>
+      <div id="campos"></div>
+      <button id="apagar">Apagar tarefa</button>
+      <button id="por-capa"></button>
+    </div>
+  </aside>
+  <div id="aviso" role="status"><span></span><button>Desfazer</button></div>
+</main>
+<div id="estado" role="status"></div>
+
+<script>
+/* =====================================================================
+   1. O QUE DÁ PARA TROCAR
+   ===================================================================== */
+
+// Os projetos. O desenho foi feito para 4: troque nomes e cores, mas mantenha quatro.
+// "nome" é o seu. "exemplo" é o que aparece no modo Exemplo.
+// cor: a principal. sobre: a letra em cima dela. clara e escura: tons para as capas e as barras.
+const PROJETOS = [
+  { nome: 'Trabalho', exemplo: 'Vídeos',      cor: '#F0512D', sobre: '#fff',    clara: '#F9CFC3', escura: '#B8330F' },
+  { nome: 'Clientes', exemplo: 'Clínica Sol', cor: '#2F4BDB', sobre: '#fff',    clara: '#C9D0F6', escura: '#1C2F9C' },
+  { nome: 'Pessoal',  exemplo: 'Site novo',   cor: '#12876F', sobre: '#fff',    clara: '#BADDD3', escura: '#0A5D4C' },
+  { nome: 'Finanças', exemplo: 'Finanças',    cor: '#F5B31F', sobre: '#10241D', clara: '#FBE3AE', escura: '#D08E05' },
+];
+
+// As pessoas. Também mantenha três. Se você trabalha só, deixe tudo em "Você".
+const PESSOAS = [
+  { nome: 'Você',     exemplo: 'Você', cor: '#10241D' },
+  { nome: 'Pessoa 2', exemplo: 'Ana',  cor: '#A23B78' },
+  { nome: 'Pessoa 3', exemplo: 'Léo',  cor: '#3E7CA8' },
+];
+
+// As quatro colunas do quadro. A última é sempre a de tarefa entregue.
+const COLUNAS = ['Ideias', 'A fazer', 'Fazendo', 'Feito'];
+
+// O "hoje" do modo Exemplo. As tarefas do exemplo acompanham. O modo Meu usa sempre a data de verdade.
+const DIA_DO_EXEMPLO = '2026-12-24';
+
+// Como o app abre para quem ainda não tem nada salvo: 'exemplo' ou 'meu' (vazio, na data de hoje).
+const COMECA_NO = 'exemplo';
+
+/* =====================================================================
+   2. FERRAMENTAS
+   ===================================================================== */
+
+const $ = (busca, em = document) => em.querySelector(busca);
+const $$ = (busca, em = document) => [...em.querySelectorAll(busca)];
+const espera = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
+const limita = (v, min, max) => Math.max(min, Math.min(max, v));
+const seguro = (texto) => String(texto).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const semAcento = (texto) => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const SEMANA_INTEIRA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+
+// Datas são textos no formato AAAA-MM-DD, que dá para comparar com < e >
+const paraTexto = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const paraData = (texto) => new Date(texto + 'T12:00');
+const soma = (texto, dias) => { const d = paraData(texto); d.setDate(d.getDate() + dias); return paraTexto(d); };
+const distancia = (de, ate) => Math.round((paraData(ate) - paraData(de)) / 864e5);
+const segunda = (texto) => soma(texto, -((paraData(texto).getDay() + 6) % 7));
+
+/* =====================================================================
+   3. ONDE OS DADOS FICAM
+   O mesmo app salva em três lugares, e descobre sozinho em qual está:
+   - 'claude': artefato do Claude, no banco de dados do próprio artefato (documento app/dados)
+   - 'site': ChatGPT Sites, no banco do site, pelo servidor em chatgpt-site/
+   - 'navegador': arquivo aberto no computador, só neste navegador
+   Nada é gravado antes de a primeira leitura terminar, para nunca apagar o que já existe.
+   ===================================================================== */
+
+const cofre = (() => {
+  let lugar = 'navegador', documento = null, pronto = false, avisa = {};
+  let fila = null, gravando = false, relogio = 0, tentativas = 0, conhecido = '';
+
+  const endereco = document.querySelector('meta[name=guarda]')?.content; // o servidor do site põe isto na página
+  const ordenado = (v) => (Array.isArray(v) ? v.map(ordenado) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordenado(v[k])])) : v);
+  const texto = (v) => JSON.stringify(ordenado(v));
+  const local = {
+    le(chave) { try { return JSON.parse(localStorage.getItem(chave)); } catch { return null; } },
+    guarda(chave, valor) { try { localStorage.setItem(chave, JSON.stringify(valor)); return true; } catch { return false; } },
+  };
+
+  // Chegou uma leitura confirmada: a primeira abre o app, as outras trazem o que mudou em outro lugar
+  function chegou(dados) {
+    if (gravando || fila) return;
+    const novo = dados ? texto(dados) : '';
+    if (pronto && (novo === conhecido || !novo)) return;
+    conhecido = novo;
+    const primeira = !pronto;
+    pronto = true;
+    avisa.estado('');
+    const copia = novo ? JSON.parse(novo) : null;
+    if (primeira) avisa.abriu(copia); else avisa.mudou(copia);
+  }
+
+  async function leSite() {
+    const r = await fetch(endereco, { cache: 'no-store' });
+    if (!r.ok) throw new Error('leitura ' + r.status);
+    chegou((await r.json()).dados);
+  }
+
+  async function abre(chave, ouvintes) {
+    avisa = { ...ouvintes, chave };
+    if (!window.claude?.use && !endereco) { pronto = true; return avisa.abriu(local.le(chave)); }
+
+    avisa.estado('Abrindo os seus dados…');
+    const demora = setTimeout(() => { if (!pronto) avisa.estado('Ainda não consegui abrir os seus dados. Confira a internet e se você entrou na sua conta.'); }, 12000);
+    if (endereco) {
+      lugar = 'site';
+      const tenta = async () => { try { await leSite(); } catch { if (!pronto) setTimeout(tenta, 4000); } };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) leSite().catch(() => {}); });
+      return tenta();
+    }
+    const banco = await window.claude.use('db').catch(() => null);
+    if (!banco) { // artefato publicado sem o banco de dados
+      clearTimeout(demora);
+      pronto = true;
+      avisa.estado(local.guarda('teste', 1) ? 'Este artefato está sem banco de dados: salva só neste navegador.' : 'Este artefato está sem banco de dados: nada será salvo.');
+      return avisa.abriu(local.le(chave));
+    }
+    lugar = 'claude';
+    documento = banco.doc('app/dados');
+    documento.onSnapshot((foto) => {
+      if (foto.metadata.fromCache || foto.metadata.hasPendingWrites) return; // espera a resposta de verdade
+      chegou(foto.exists ? foto.data() : null);
+    }, () => avisa.estado('Perdi a ligação com os seus dados. Recarregue a página.'));
+  }
+
+  function guarda(dados) {
+    if (!pronto) return;
+    if (lugar === 'navegador') { if (!local.guarda(avisa.chave, dados)) avisa.estado('Este navegador não deixou salvar.'); return; }
+    fila = texto(dados);
+    clearTimeout(relogio);
+    relogio = setTimeout(grava, 300); // junta cliques seguidos numa gravação só
+  }
+
+  // Uma gravação por vez. Se falhar, tenta de novo com o conteúdo mais recente
+  async function grava() {
+    if (gravando || !fila) return;
+    const conteudo = fila;
+    fila = null;
+    gravando = true;
+    try {
+      if (lugar === 'claude') await documento.set(JSON.parse(conteudo));
+      else {
+        const r = await fetch(endereco, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: conteudo, keepalive: conteudo.length < 60000 });
+        if (!r.ok) throw new Error('gravação ' + r.status);
+      }
+      conhecido = conteudo;
+      tentativas = 0;
+      avisa.estado('');
+    } catch {
+      fila ??= conteudo;
+      avisa.estado('Não consegui salvar. Tentando de novo…');
+      clearTimeout(relogio);
+      relogio = setTimeout(grava, Math.min(30000, 2000 * 2 ** tentativas++));
+    }
+    gravando = false;
+    if (fila && !tentativas) grava();
+  }
+  addEventListener('pagehide', () => { clearTimeout(relogio); grava(); });
+
+  return { abre, guarda, local, estaPronto: () => pronto, vazio: () => !fila && !gravando };
+})();
+
+/* =====================================================================
+   4. ESTADO
+   ===================================================================== */
+
+const palco = $('#palco'), cartoes = $('#cartoes'), painel = $('#painel'), campos = $('#campos'), aviso = $('#aviso');
+
+let modo = 'exemplo'; // 'exemplo' ou 'meu'
+let dados;            // o que está na tela: { projetos: [4 nomes], pessoas: [3 nomes], tarefas: [...] }
+let meus = null;      // os dados da pessoa, mesmo enquanto o exemplo está na tela
+let hoje;             // data de hoje, em texto
+let tela = 'quadro';  // 'quadro', 'linha', 'calendario' ou 'resumo'
+let semanas = 0;      // quantas semanas a linha do tempo e o calendário estão para a frente ou para trás
+let filtro = -1;      // número do projeto em destaque, ou -1
+let aberta = null;    // tarefa aberta no painel
+let arrasto = null;   // cartão que está na mão
+let rolagem = [0, 0, 0, 0]; // quanto cada coluna do quadro rolou
+let apagadas = null, relogioAviso = 0;
+const elementos = new Map(); // id da tarefa -> cartão na tela
+
+const FEITO = COLUNAS.length - 1;
+const salva = () => { if (modo === 'meu') { meus = dados; cofre.guarda(dados); } };
+const iniciais = (nome) => {
+  if (nome === 'Você') return 'VC';
+  const partes = semAcento(nome).split(/\s+/);
+  return (partes.length > 1 ? partes[0][0] + partes.at(-1)[0] : partes[0].slice(0, 2)).toUpperCase();
+};
+
+// "hoje", "amanhã", "sex" ou "31 dez"
+function quando(data) {
+  const n = distancia(hoje, data);
+  if (n === 0) return 'hoje';
+  if (n === 1) return 'amanhã';
+  if (n === -1) return 'ontem';
+  return n > 1 && n < 7 ? SEMANA[paraData(data).getDay()] : `${+data.slice(8)} ${MESES[+data.slice(5, 7) - 1]}`;
+}
+
+/* =====================================================================
+   5. AS CAPAS
+   Um desenho por projeto. O id da tarefa sorteia as variações, então a capa nunca muda.
+   ===================================================================== */
+
+function desenhaCapa(tarefa) {
+  const { cor, clara, escura } = PROJETOS[tarefa.projeto];
+  const semente = [...tarefa.id].reduce((n, letra) => (n * 31 + letra.charCodeAt(0)) >>> 0, 7) * 2654435761 % 4294967296 >>> 0;
+  const sorte = (i) => ((semente >>> (i * 3)) % 97) / 97;
+  let d = `<rect width="470" height="176" fill="${cor}"/>`;
+
+  if (tarefa.projeto === 0) { // alvo
+    const x = 70 + sorte(1) * 130;
+    d += `<circle cx="${x + 190}" cy="88" r="150" fill="${escura}"/><circle cx="${x + 190}" cy="88" r="98" fill="${clara}"/><circle cx="${x + 190}" cy="88" r="50" fill="${cor}"/>`;
+    d += `<path d="M0 176V${60 + sorte(2) * 60}L${x + 40} 176Z" fill="${escura}"/>`;
+  }
+  if (tarefa.projeto === 1) { // ondas e sol
+    for (let i = 0; i < 7; i++) d += `<path d="M${i * 78 - 30} 176A${70 + sorte(1) * 20} ${120 + sorte(2) * 50} 0 0 1 ${i * 78 + 110} 176Z" fill="${i % 2 ? escura : clara}" opacity="${i % 2 ? 1 : .92}"/>`;
+    d += `<circle cx="${330 + sorte(3) * 80}" cy="46" r="26" fill="#F5B31F"/>`;
+  }
+  if (tarefa.projeto === 2) { // azulejos
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) {
+      const tipo = (semente >>> (i + j * 3)) % 4, x = i * 60 - 5, y = j * 60 - 2;
+      if (tipo === 0) d += `<rect x="${x}" y="${y}" width="60" height="60" fill="${escura}"/>`;
+      if (tipo === 1) d += `<path d="M${x} ${y}H${x + 60}A60 60 0 0 1 ${x} ${y + 60}Z" fill="${clara}"/>`;
+      if (tipo === 2) d += `<circle cx="${x + 30}" cy="${y + 30}" r="30" fill="${escura}"/>`;
+    }
+  }
+  if (tarefa.projeto === 3) { // barras
+    for (let i = 0; i < 9; i++) {
+      const altura = 34 + i * 13 + sorte(i) * 22;
+      d += `<rect x="${i * 54 - 6}" y="${176 - altura}" width="42" height="${altura}" fill="${i % 3 === 2 ? '#10241D' : escura}"/>`;
+    }
+  }
+  return `<svg viewBox="0 0 470 176" preserveAspectRatio="xMidYMid slice">${d}</svg>`;
+}
+
+/* =====================================================================
+   6. OS LUGARES
+   Cada tela diz onde fica cada cartão. O CSS anima o caminho entre um lugar e outro.
+   ===================================================================== */
+
+const X0 = 264, LARGURA = 1152;            // a área à direita do menu
+const PASSO = 292;                         // de uma coluna do quadro até a outra
+const TOPO = 142, CABE = 742;              // onde começam os cartões do quadro e quanto cabe na altura
+const DIAS = 14, DIA = (LARGURA - 156) / DIAS; // linha do tempo: duas semanas
+const CASA = LARGURA / 7, ALTURA_CASA = 722 / 4; // calendário: quatro semanas
+const inicioDaVista = () => soma(segunda(hoje), semanas * 7);
+
+function poe(tarefa, x, y, largura, altura, z = 2, escondido = false) {
+  const e = elementos.get(tarefa.id);
+  const naMao = arrasto?.andou && arrasto.tarefa === tarefa && tela !== 'linha';
+  if (!naMao) { e.style.left = x + 'px'; e.style.top = y + 'px'; }
+  e.style.width = largura + 'px';
+  e.style.height = altura + 'px';
+  e.style.zIndex = z;
+  e.classList.toggle('escondido', escondido);
+  e.classList.toggle('apagado', filtro >= 0 && tarefa.projeto !== filtro);
+}
+
+const LUGARES = {
+  quadro() {
+    let cortado = false;
+    COLUNAS.forEach((_, c) => {
+      const grupo = dados.tarefas.filter((t) => t.coluna === c), capas = grupo.map((t) => t.capa && c !== FEITO);
+      const total = () => capas.reduce((s, capa) => s + (capa ? 206 : 114) + 12, 0);
+      for (let i = grupo.length - 1; i >= 0 && total() > CABE; i--) capas[i] = false; // encheu: as capas saem, de baixo para cima
+      const sobra = Math.max(0, total() - 12 - CABE);
+      rolagem[c] = limita(rolagem[c], 0, sobra);
+      cortado ||= rolagem[c] > 0;
+      let y = TOPO - rolagem[c];
+      grupo.forEach((t, i) => {
+        const altura = capas[i] ? 206 : 114;
+        $('.capa', elementos.get(t.id)).style.opacity = capas[i] ? '' : 0;
+        poe(t, X0 + c * PASSO, y, 276, altura, i + 1);
+        y += altura + 12;
+      });
+    });
+    cartoes.classList.toggle('cortado', cortado);
+  },
+
+  linha() {
+    const { linhas, altura } = linhasDoTempo(), inicio = inicioDaVista(), y = new Map(linhas.map((l) => [l.tarefa, l.y]));
+    let ultimo = 196;
+    for (const t of emOrdem()) {
+      const visivel = y.has(t), de = limita(distancia(inicio, t.inicio), 0, DIAS - 1), ate = limita(distancia(inicio, t.entrega), de, DIAS - 1);
+      if (visivel) ultimo = y.get(t);
+      poe(t, X0 + 156 + de * DIA + 3, ultimo + 3, (ate - de + 1) * DIA - 6, altura - 7, 2, !visivel);
+    }
+  },
+
+  calendario() {
+    const inicio = inicioDaVista(), porDia = {};
+    for (const t of dados.tarefas) {
+      const n = distancia(inicio, t.entrega), k = (porDia[t.entrega] = (porDia[t.entrega] ?? -1) + 1);
+      const fora = n < 0 || n >= 28 || 34 + k * 33 + 30 > ALTURA_CASA;
+      poe(t, X0 + (((n % 7) + 7) % 7) * CASA + 5, 158 + Math.floor(n / 7) * ALTURA_CASA + 36 + k * 33, CASA - 10, 30, 2, fora);
+    }
+    $$('.mais', $('#cenario')).forEach((e) => { const n = (porDia[e.dataset.dia] ?? -1) + 1 - 4; e.textContent = n > 0 ? `+${n}` : ''; });
+  },
+
+  resumo() {
+    const grupos = PROJETOS.map((_, p) => dados.tarefas.filter((t) => t.projeto === p).sort((a, b) => b.coluna - a.coluna));
+    const altura = Math.min(118, 520 / Math.max(1, ...grupos.map((g) => g.length)));
+    grupos.forEach((grupo, p) => grupo.forEach((t, i) => poe(t, X0 + p * 188, 822 - (i + 1) * altura, 176, altura - Math.min(5, altura / 4))));
+  },
+};
+
+const emOrdem = () => [...dados.tarefas].sort((a, b) => a.projeto - b.projeto || (a.inicio < b.inicio ? -1 : a.inicio > b.inicio ? 1 : a.id < b.id ? -1 : 1));
+
+// Linha do tempo: uma linha por tarefa que aparece nas duas semanas, juntas por projeto
+function linhasDoTempo() {
+  const inicio = inicioDaVista(), visiveis = emOrdem().filter((t) => t.entrega >= inicio && distancia(inicio, t.inicio) < DIAS);
+  const altura = Math.min(48, 666 / Math.max(1, visiveis.length)), linhas = [];
+  let y = 196, projeto = -1;
+  for (const tarefa of visiveis) {
+    if (projeto >= 0 && tarefa.projeto !== projeto) y += 8;
+    projeto = tarefa.projeto;
+    linhas.push({ tarefa, y });
+    y += altura;
+  }
+  return { linhas, altura };
+}
+
+/* =====================================================================
+   7. O CENÁRIO
+   O que fica atrás dos cartões em cada tela: títulos, dias, linhas e números.
+   ===================================================================== */
+
+const TELAS = {
+  quadro: ['Quadro', 'M3 4h4v13H3zM9 4h4v9H9zM15 4h3v6h-3z'],
+  linha: ['Linha do tempo', 'M2 5h9v3H2zM6 10h10v3H6zM11 15h8v3h-8z'],
+  calendario: ['Calendário', 'M3 4h15v3H3zM3 9h4v4H3zM8.500 9h4v4h-4zM14 9h4v4h-4zM3 14.500h4v3.500H3zM8.500 14.500h4v3.500h-4z'],
+  resumo: ['Resumo', 'M3 12h4v6H3zM8.500 7h4v11h-4zM14 3h4v15h-4z'],
+};
+
+const em = (x, y, resto = '') => `style="left:${x}px;top:${y}px;${resto}"`;
+
+const CENARIOS = {
+  quadro() {
+    const titulos = COLUNAS.map((nome, i) => `<div class="coluna" style="left:${X0 + i * PASSO}px"><span>${nome}</span><em></em>${i === FEITO ? '<button id="limpar">Limpar</button>' : ''}</div>`).join('');
+    return titulos + (dados.tarefas.length ? '' : `<p class="dica" ${em(X0 + PASSO, TOPO)}>Escreva a primeira tarefa no campo de cima e aperte Enter.</p>`);
+  },
+
+  linha() {
+    const inicio = inicioDaVista(), n = distancia(inicio, hoje), { linhas, altura } = linhasDoTempo();
+    let h = '';
+    for (let i = 0; i < DIAS; i++) {
+      const data = soma(inicio, i), x = X0 + 156 + i * DIA, semana = paraData(data).getDay();
+      if (semana % 6 === 0) h += `<i class="descanso" ${em(x, 178, `width:${DIA}px;height:1500px`)}></i>`;
+      h += `<i class="vertical" ${em(x, 178, 'height:1500px')}></i>`;
+      h += `<div class="dia ${i === n ? 'e-hoje' : ''}" ${em(x + 6, 112, `width:${DIA - 12}px;padding:5px 0`)}>${SEMANA[semana]}<b>${+data.slice(8)}</b></div>`;
+    }
+    if (n >= 0 && n < DIAS) h += `<i class="agora" ${em(X0 + 156 + (n + .5) * DIA, 168, 'height:1500px')}></i>`;
+    dados.projetos.forEach((nome, p) => {
+      const suas = linhas.filter((l) => l.tarefa.projeto === p);
+      if (!suas.length) return;
+      h += `<b ${em(X0, suas[0].y + altura / 2 - 11, 'width:146px;overflow:hidden;text-overflow:ellipsis;font-size:18px')}>${seguro(nome)}</b>`;
+      h += `<i class="horizontal" ${em(X0, suas.at(-1).y + altura + 4, `width:${LARGURA}px`)}></i>`;
+    });
+    return h + setas(526);
+  },
+
+  calendario() {
+    const inicio = inicioDaVista();
+    let h = [1, 2, 3, 4, 5, 6, 0].map((d, i) => `<span ${em(X0 + i * CASA + 10, 124, 'color:var(--suave)')}>${SEMANA[d]}</span>`).join('');
+    for (let i = 0; i < 28; i++) {
+      const data = soma(inicio, i), x = X0 + (i % 7) * CASA, y = 158 + Math.floor(i / 7) * ALTURA_CASA, futuro = data >= hoje;
+      const mes = data.endsWith('-01') || !i ? ' ' + MESES[+data.slice(5, 7) - 1] : '';
+      h += `<i ${em(x, y, `width:${CASA - 1}px;height:${ALTURA_CASA - 1}px;background:rgba(255,255,255,${futuro ? .62 : .2})`)}></i>`;
+      h += `<b class="${data === hoje ? 'e-hoje' : ''}" ${em(x + 6, y + 5, `min-width:28px;padding:2px 6px;text-align:center;opacity:${futuro ? 1 : .55}`)}>${+data.slice(8)}${mes}</b>`;
+      h += `<span class="mais" data-dia="${data}" ${em(x + CASA - 60, y + 9, 'width:50px')}></span>`;
+    }
+    return h + setas(462);
+  },
+
+  resumo() {
+    const { tarefas } = dados, feitas = tarefas.filter((t) => t.coluna === FEITO).length;
+    const domingo = soma(segunda(hoje), 6), vencem = tarefas.filter((t) => t.coluna !== FEITO && t.entrega <= domingo).length;
+    const maior = Math.max(1, ...PESSOAS.map((_, i) => tarefas.filter((t) => t.pessoa === i).length)), bloco = Math.min(40, (340 - 3 * maior) / maior);
+    let h = `<div class="grande" ${em(X0, 112)}>${feitas} de ${tarefas.length} ${tarefas.length === 1 ? 'entregue' : 'entregues'}</div>`;
+    h += `<span ${em(X0 + 3, 186, 'font-size:22px;color:var(--suave)')}>${vencem ? `${vencem} ${vencem > 1 ? 'vencem' : 'vence'} até domingo` : 'Nada mais vence esta semana'}</span>`;
+    h += dados.projetos.map((nome, i) => `<b ${em(X0 + i * 188 + 2, 832, 'width:176px;overflow:hidden;text-overflow:ellipsis;font-size:18px')}>${seguro(nome)}</b>`).join('');
+    h += `<div class="pessoas" ${em(X0 + 812, 492)}><b style="font-size:22px">Quem está com o quê</b>`;
+    dados.pessoas.forEach((nome, i) => {
+      const suas = tarefas.filter((t) => t.pessoa === i).sort((a, b) => b.coluna - a.coluna);
+      h += `<p><span data-pessoa="${i}" title="Dois cliques trocam o nome">${seguro(nome)}</span><span>${suas.filter((t) => t.coluna !== FEITO).length} em aberto</span></p>`;
+      h += `<div style="--pessoa:${PESSOAS[i].cor}">${suas.map((t) => `<i class="${t.coluna === FEITO ? 'entregue' : ''}" style="flex:0 0 ${bloco}px"></i>`).join('')}</div>`;
+    });
+    return h + '</div>';
+  },
+};
+
+const setas = (x) => `<div class="setas" style="left:${x}px"><button data-pula="-2" aria-label="Antes">‹</button><button data-pula="0">Hoje</button><button data-pula="2" aria-label="Depois">›</button></div>`;
+
+/* =====================================================================
+   8. DESENHAR
+   desenha() refaz tudo. arruma() só move os cartões, e é o que roda enquanto você arrasta.
+   ===================================================================== */
+
+function desenha() {
+  const vivas = new Set(dados.tarefas.map((t) => t.id));
+  for (const [id, e] of elementos) if (!vivas.has(id)) { e.remove(); elementos.delete(id); }
+  dados.tarefas.forEach(escreveCartao);
+  desenhaCenario();
+  arruma();
+}
+
+function desenhaCenario() {
+  const velho = $('#cenario'), novo = velho.cloneNode(false); // elemento novo, para a animação de entrada rodar
+  novo.innerHTML = CENARIOS[tela]();
+  velho.replaceWith(novo);
+  $$('[data-pula]', novo).forEach((b) => { b.onclick = () => pula(+b.dataset.pula); });
+  $$('[data-pessoa]', novo).forEach((e) => renomeavel(e, 'pessoas', +e.dataset.pessoa));
+  const limpar = $('#limpar', novo);
+  if (limpar) limpar.onclick = () => apaga(dados.tarefas.filter((t) => t.coluna === FEITO), 'Coluna Feito limpa');
+}
+
+function arruma() {
+  if (tela !== 'quadro') cartoes.classList.remove('cortado');
+  LUGARES[tela]();
+  $('#titulo').textContent = TELAS[tela][0];
+  $$('#telas button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tela === tela));
+  $$('#projetos button').forEach((b, i) => {
+    b.setAttribute('aria-pressed', filtro === i);
+    $('em', b).textContent = dados.tarefas.filter((t) => t.projeto === i && t.coluna !== FEITO).length;
+  });
+  const feitas = dados.tarefas.filter((t) => t.coluna === FEITO).length, total = dados.tarefas.length;
+  $('#placar b').textContent = `${feitas}/${total}`;
+  $('#placar i').style.width = (total ? feitas / total * 100 : 0) + '%';
+  $$('.coluna em').forEach((e, c) => { e.textContent = dados.tarefas.filter((t) => t.coluna === c).length; });
+}
+
+function criaCartao(tarefa) {
+  const e = document.createElement('div');
+  e.className = 'cartao';
+  e.role = 'button';
+  e.tabIndex = 0;
+  e.innerHTML = '<div class="capa"></div><div class="texto"><h2></h2><div class="rodape"></div></div><div class="curto"><span></span></div>';
+  e.onpointerdown = (ev) => pega(ev, tarefa.id, e);
+  e.onpointermove = move;
+  e.onpointerup = e.onpointercancel = solta;
+  cartoes.append(e);
+  elementos.set(tarefa.id, e);
+  return e;
+}
+
+function escreveCartao(tarefa) {
+  const e = elementos.get(tarefa.id) || criaCartao(tarefa), projeto = PROJETOS[tarefa.projeto], entregue = tarefa.coluna === FEITO;
+  const cores = { '--cor': projeto.cor, '--sobre': projeto.sobre, '--clara': projeto.clara, '--pessoa': PESSOAS[tarefa.pessoa].cor };
+  for (const nome in cores) e.style.setProperty(nome, cores[nome]);
+  e.classList.toggle('feito', entregue);
+  e.setAttribute('aria-label', tarefa.titulo);
+  $('h2', e).textContent = $('.curto span', e).textContent = tarefa.titulo;
+  $('.rodape', e).innerHTML = `<i></i><span class="${!entregue && tarefa.entrega <= hoje ? 'vence' : ''}">${entregue ? 'entregue' : quando(tarefa.entrega)}</span>`
+    + (tarefa.etapas.length ? `<span>${tarefa.etapas.filter((p) => p.feita).length} de ${tarefa.etapas.length}</span>` : '')
+    + `<b>${seguro(iniciais(dados.pessoas[tarefa.pessoa]))}</b>`;
+  const capa = $('.capa', e);
+  if (tarefa.capa && capa.dataset.projeto !== String(tarefa.projeto)) { capa.dataset.projeto = tarefa.projeto; capa.innerHTML = desenhaCapa(tarefa); }
+}
+
+// Montado uma vez a cada troca de modo
+function montaMenu() {
+  $('#telas').innerHTML = Object.entries(TELAS).map(([id, [nome, icone]]) => `<button data-tela="${id}"><svg width="21" height="21" viewBox="0 0 21 21"><path d="${icone}" fill="currentColor"/></svg>${nome}</button>`).join('');
+  $$('#telas button').forEach((b) => { b.onclick = () => { b.blur(); vaiPara(b.dataset.tela); }; });
+  $('#projetos').innerHTML = dados.projetos.map((nome, i) => `<button style="--cor:${PROJETOS[i].cor}" title="Um clique destaca. Dois cliques trocam o nome"><i></i><span>${seguro(nome)}</span><em></em></button>`).join('');
+  $$('#projetos button').forEach((b, i) => {
+    b.onclick = () => { if ($('span', b).isContentEditable) return; b.blur(); filtro = filtro === i ? -1 : i; arruma(); };
+    renomeavel($('span', b), 'projetos', i, b);
+  });
+  $('#nova').placeholder = modo === 'meu' ? `Nova tarefa: enviar proposta sexta #${dados.projetos[0].split(' ')[0]}` : 'Nova tarefa: gravar reel sexta #Vídeos';
+}
+
+// Dois cliques trocam o nome de um projeto ou de uma pessoa
+function renomeavel(texto, lista, i, alvo = texto) {
+  alvo.ondblclick = () => { texto.contentEditable = 'true'; texto.focus(); getSelection().selectAllChildren(texto); };
+  texto.onkeydown = (e) => {
+    if (!texto.isContentEditable) return;
+    e.stopPropagation();
+    if (e.key === 'Escape') texto.textContent = dados[lista][i];
+    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); texto.blur(); }
+    if (e.key === ' ') { e.preventDefault(); document.execCommand('insertText', false, ' '); } // dentro de um botão, o espaço seria um clique
+  };
+  texto.onkeyup = (e) => { if (e.key === ' ') e.preventDefault(); };
+  texto.onblur = () => {
+    if (!texto.isContentEditable) return;
+    texto.contentEditable = 'false';
+    getSelection().removeAllRanges();
+    dados[lista][i] = texto.textContent.replace(/\s+/g, ' ').trim().slice(0, 20) || dados[lista][i];
+    salva();
+    montaMenu();
+    desenha();
+  };
+}
+
+/* =====================================================================
+   9. AÇÕES
+   ===================================================================== */
+
+function vaiPara(nova) {
+  tela = nova;
+  semanas = 0;
+  palco.className = nova;
+  fecha();
+  desenhaCenario();
+  arruma();
+}
+
+function pula(n) { semanas = n ? semanas + n : 0; desenhaCenario(); arruma(); }
+
+const mudou = () => { salva(); desenha(); };
+
+// Põe a tarefa numa coluna, na posição pedida
+function encaixa(tarefa, coluna, posicao) {
+  dados.tarefas = dados.tarefas.filter((t) => t !== tarefa);
+  const grupo = dados.tarefas.filter((t) => t.coluna === coluna);
+  tarefa.coluna = coluna;
+  if (grupo[posicao]) dados.tarefas.splice(dados.tarefas.indexOf(grupo[posicao]), 0, tarefa);
+  else dados.tarefas.push(tarefa);
+  escreveCartao(tarefa);
+}
+
+function apaga(quais, mensagem) {
+  if (!quais.length) return;
+  apagadas = [...dados.tarefas];
+  dados.tarefas = dados.tarefas.filter((t) => !quais.includes(t));
+  fecha();
+  mudou();
+  $('span', aviso).textContent = mensagem;
+  aviso.classList.add('aberto');
+  clearTimeout(relogioAviso);
+  relogioAviso = setTimeout(escondeAviso, 8000);
+}
+
+function escondeAviso() { clearTimeout(relogioAviso); apagadas = null; aviso.classList.remove('aberto'); }
+
+$('button', aviso).onclick = () => {
+  if (apagadas) { const agora = new Set(apagadas); dados.tarefas = [...dados.tarefas.filter((t) => !agora.has(t)), ...apagadas]; mudou(); }
+  escondeAviso();
+};
+
+// "gravar reel sexta #Vídeos @Ana": tira o dia, o projeto e a pessoa do texto
+function criaTarefa(frase) {
+  let projeto = Math.max(0, filtro), pessoa = 0, entrega = hoje;
+  const acha = (lista, busca) => lista.findIndex((nome) => semAcento(nome).startsWith(busca));
+  const sobra = frase.split(/\s+/).filter((palavra) => {
+    const p = semAcento(palavra);
+    if (p.length > 1 && p[0] === '#') { const i = acha(dados.projetos, p.slice(1)); if (i >= 0) projeto = i; return i < 0; }
+    if (p.length > 1 && p[0] === '@') { const i = acha(dados.pessoas, p.slice(1)); if (i >= 0) pessoa = i; return i < 0; }
+    if (p === 'hoje') { entrega = hoje; return false; }
+    if (p === 'amanha') { entrega = soma(hoje, 1); return false; }
+    const semana = SEMANA_INTEIRA.indexOf(p.replace('-feira', ''));
+    if (semana >= 0) { entrega = soma(hoje, (semana - paraData(hoje).getDay() + 7) % 7 || 7); return false; }
+    const data = leDiaMes(p);
+    if (data) { entrega = data; return false; }
+    return true;
+  });
+  const titulo = sobra.join(' ').trim();
+  if (!titulo) return;
+  if (filtro !== projeto) filtro = -1;
+  rolagem[1] = 0;
+  dados.tarefas.unshift({ id: 't' + Date.now().toString(36), titulo: titulo[0].toUpperCase() + titulo.slice(1), projeto, coluna: 1, inicio: entrega, entrega, pessoa, etapas: [], capa: true });
+  mudou();
+}
+
+// "28/12" vira data. Se já passou faz tempo, é do ano que vem
+function leDiaMes(texto) {
+  const partes = texto.match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (!partes) return null;
+  const [dia, mes] = [partes[1], partes[2]].map((n) => n.padStart(2, '0')), ano = +hoje.slice(0, 4);
+  const existe = (data) => mes >= '01' && mes <= '12' && paraTexto(paraData(data)) === data;
+  const data = `${ano}-${mes}-${dia}`, seguinte = `${ano + 1}-${mes}-${dia}`;
+  if (existe(data) && distancia(hoje, data) >= -60) return data;
+  return existe(seguinte) ? seguinte : null;
+}
+
+$('#nova').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.value.trim()) { criaTarefa(e.target.value); e.target.value = ''; } };
+
+/* ---------- O painel da tarefa ---------- */
+
+function abrePainel(tarefa) { aberta = tarefa; painel.classList.add('aberto'); escrevePainel(); }
+function fecha() { if (painel.contains(document.activeElement)) document.activeElement.blur(); aberta = null; painel.classList.remove('aberto'); }
+
+function escrevePainel() {
+  const t = aberta, projeto = PROJETOS[t.projeto];
+  const opcoes = (campo, nomes, cores) => `<div class="opcoes">${nomes.map((nome, i) => `<button data-campo="${campo}" data-valor="${i}" aria-pressed="${t[campo] === i}" style="--cor:${cores[i]?.cor || 'var(--menu)'};--sobre:${cores[i]?.sobre || '#fff'}">${seguro(nome)}</button>`).join('')}</div>`;
+  $('#folha').style.setProperty('--cor', projeto.cor);
+  $('#folha .capa').innerHTML = desenhaCapa(t);
+  $('#por-capa').textContent = t.capa ? 'Tirar a capa' : 'Pôr a capa';
+  campos.innerHTML = `<textarea maxlength="70" aria-label="Título"></textarea>
+    ${opcoes('coluna', COLUNAS, COLUNAS.map(() => projeto))}${opcoes('projeto', dados.projetos, PROJETOS)}${opcoes('pessoa', dados.pessoas, PESSOAS)}
+    <label>Começa <input type="date" id="inicio" value="${t.inicio}"></label>
+    <label>Entrega <input type="date" id="entrega" value="${t.entrega}"></label>
+    <div id="etapas" style="--cor:${projeto.cor}">${t.etapas.map((p, i) => `<button data-etapa="${i}" aria-pressed="${!!p.feita}"><i></i>${seguro(p.texto)}</button>`).join('')}</div>
+    <input id="nova-etapa" placeholder="+ Adicionar etapa" maxlength="50" autocomplete="off">`;
+
+  const titulo = $('textarea', campos);
+  titulo.value = t.titulo;
+  titulo.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); titulo.blur(); } };
+  titulo.onchange = () => { t.titulo = titulo.value.trim() || t.titulo; titulo.value = t.titulo; mudou(); };
+
+  $$('[data-campo]', campos).forEach((b) => {
+    b.onclick = () => {
+      const { campo } = b.dataset, valor = +b.dataset.valor;
+      if (campo === 'coluna') encaixa(t, valor, 0); else t[campo] = valor;
+      mudou();
+      escrevePainel();
+    };
+  });
+
+  // Ao digitar o ano, o navegador avisa a cada número. Só vale quando ele está inteiro
+  $$('input[type=date]', campos).forEach((campo) => {
+    campo.onchange = () => {
+      if (campo.value < '2000' || campo.value > '2999') return;
+      t[campo.id] = campo.value;
+      if (t.inicio > t.entrega) t.inicio = t.entrega = campo.value;
+      const outro = $(campo.id === 'inicio' ? '#entrega' : '#inicio');
+      outro.value = t[outro.id];
+      mudou();
+    };
+  });
+
+  $$('[data-etapa]', campos).forEach((b) => { b.onclick = () => { const p = t.etapas[+b.dataset.etapa]; p.feita = !p.feita; b.setAttribute('aria-pressed', p.feita); mudou(); }; });
+  $('#nova-etapa').onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !e.target.value.trim()) return;
+    t.etapas.push({ texto: e.target.value.trim(), feita: false });
+    mudou();
+    escrevePainel();
+    $('#etapas').scrollTop = 1e6;
+    $('#nova-etapa').focus();
+  };
+}
+
+$('#fechar').onclick = fecha;
+$('#apagar').onclick = () => { if (aberta) apaga([aberta], 'Tarefa apagada'); };
+$('#por-capa').onclick = () => { if (!aberta) return; aberta.capa = !aberta.capa; mudou(); escrevePainel(); };
+
+/* ---------- Exemplo e meu ---------- */
+
+function trocaModo() {
+  modo = modo === 'meu' ? 'exemplo' : 'meu';
+  cofre.local.guarda('meu-tarefas-modo', modo);
+  recomeca();
+}
+
+const comecaVazio = () => ({ projetos: PROJETOS.map((p) => p.nome), pessoas: PESSOAS.map((p) => p.nome), tarefas: [] });
+
+function recomeca() {
+  $('#modo').textContent = modo === 'meu' ? 'Ver o exemplo' : 'Isto é um exemplo. Começar o meu';
+  vez++; etapa = 0; ocupado = false;
+  escondeAviso();
+  fecha();
+  hoje = modo === 'meu' ? paraTexto() : DIA_DO_EXEMPLO;
+  dados = modo === 'meu' ? meus || comecaVazio() : criaExemplo();
+  tela = 'quadro'; semanas = 0; filtro = -1; rolagem = [0, 0, 0, 0]; arrasto = null;
+  palco.className = tela;
+  montaMenu();
+  desenha();
+}
+
+// Os dados mudaram em outro lugar (outro computador, ou o agente): mostra sem sair da tela em que você está
+function recebe(novos) {
+  if (arrasto || $('[contenteditable=true]') || painel.contains(document.activeElement)) return setTimeout(() => { if (cofre.vazio()) recebe(novos); }, 1000);
+  meus = novos;
+  if (modo !== 'meu') return;
+  dados = novos;
+  if (aberta) { aberta = dados.tarefas.find((t) => t.id === aberta.id); if (aberta) escrevePainel(); else fecha(); }
+  montaMenu();
+  desenha();
+}
+
+/* =====================================================================
+   10. MOUSE, TRACKPAD E TECLADO
+   ===================================================================== */
+
+const escala = () => Math.min(innerWidth / 1440, innerHeight / 900);
+const noPalco = (e) => ({ x: (e.clientX - (innerWidth - 1440 * escala()) / 2) / escala(), y: (e.clientY - (innerHeight - 900 * escala()) / 2) / escala() });
+const ajusta = () => document.documentElement.style.setProperty('--escala', escala());
+
+function pega(e, id, elemento) {
+  if (e.button) return;
+  const tarefa = dados.tarefas.find((t) => t.id === id), p = noPalco(e);
+  arrasto = { tarefa, elemento, p, dx: p.x - elemento.offsetLeft, dy: p.y - elemento.offsetTop, inicio: tarefa.inicio, entrega: tarefa.entrega, andou: false };
+  elemento.setPointerCapture(e.pointerId);
+}
+
+function move(e) {
+  if (!arrasto || tela === 'resumo') return;
+  const { tarefa, elemento, p: origem } = arrasto, p = noPalco(e);
+  if (!arrasto.andou && Math.hypot(p.x - origem.x, p.y - origem.y) < 5) return;
+  arrasto.andou = true;
+  elemento.classList.add('na-mao');
+  if (tela !== 'linha') { elemento.style.left = p.x - arrasto.dx + 'px'; elemento.style.top = p.y - arrasto.dy + 'px'; }
+
+  if (tela === 'quadro') {
+    const coluna = limita(Math.floor((p.x - X0 + 8) / PASSO), 0, FEITO);
+    const grupo = dados.tarefas.filter((t) => t.coluna === coluna && t !== tarefa);
+    const antes = grupo.findIndex((t) => { const o = elementos.get(t.id); return p.y < o.offsetTop + o.offsetHeight / 2; });
+    encaixa(tarefa, coluna, antes < 0 ? grupo.length : antes);
+  } else { // na linha do tempo e no calendário, arrastar muda as datas
+    const dias = tela === 'linha' ? Math.round((p.x - origem.x) / DIA) : Math.round((p.x - origem.x) / CASA) + 7 * Math.round((p.y - origem.y) / ALTURA_CASA);
+    tarefa.inicio = soma(arrasto.inicio, dias);
+    tarefa.entrega = soma(arrasto.entrega, dias);
+    escreveCartao(tarefa);
+  }
+  arruma();
+}
+
+function solta() {
+  if (!arrasto) return;
+  const { tarefa, elemento, andou } = arrasto;
+  arrasto = null;
+  elemento.classList.remove('na-mao');
+  if (andou) mudou(); else abrePainel(tarefa);
+}
+
+// Clique fora do painel fecha ele
+// (composedPath, e não closest: os botões do painel são redesenhados no clique e já saíram da página aqui)
+palco.addEventListener('click', (e) => { if (aberta && !e.composedPath().some((x) => x === painel || x.classList?.contains('cartao'))) fecha(); });
+
+// Coluna do quadro com mais tarefas do que cabe: rola com o mouse em cima dela
+let relogioRolagem = 0;
+addEventListener('wheel', (e) => {
+  if (e.target.closest?.('#etapas, textarea')) return;
+  e.preventDefault();
+  if (tela !== 'quadro' || arrasto || aberta) return;
+  const coluna = Math.floor((noPalco(e).x - X0) / PASSO);
+  if (coluna < 0 || coluna > FEITO) return;
+  rolagem[coluna] += e.deltaY / escala();
+  cartoes.classList.add('rolando');
+  clearTimeout(relogioRolagem);
+  relogioRolagem = setTimeout(() => cartoes.classList.remove('rolando'), 150);
+  LUGARES.quadro();
+}, { passive: false });
+
+$('#modo').onclick = (e) => { e.currentTarget.blur(); trocaModo(); };
+
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tecla = e.key.toLowerCase();
+  if (e.target.matches?.('input, textarea')) { if (tecla === 'escape') e.target.blur(); return; }
+
+  if (tecla === 'escape' && aberta) return fecha();
+  if ((tecla === 'arrowleft' || tecla === 'arrowright') && !aberta && (tela === 'linha' || tela === 'calendario')) return pula(tecla === 'arrowright' ? 2 : -2);
+  if (e.repeat) return;
+
+  if (tecla === 'enter' || tecla === ' ') {
+    if (modo === 'exemplo' && !aberta) { e.preventDefault(); document.activeElement?.blur(); proximoPasso(); }
+    else if (e.target.matches?.('.cartao')) { e.preventDefault(); abrePainel(dados.tarefas.find((t) => elementos.get(t.id) === e.target)); }
+  }
+  else if (tecla >= '1' && tecla <= '4') vaiPara(Object.keys(TELAS)[tecla - 1]);
+  else if (tecla === 'n') { e.preventDefault(); $('#nova').focus(); }
+  else if (tecla === 'm') trocaModo();
+  else if (tecla === '0' && modo === 'exemplo') { sozinho = 0; recomeca(); }
+  else if (tecla === 'a' && modo === 'exemplo') rodaSozinho();
+  else if (tecla === 'h') document.body.classList.toggle('gravando');
+  else if (tecla === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+});
+
+/* =====================================================================
+   11. O EXEMPLO
+   Dados inventados e um passeio pelas telas, bom para gravar um vídeo.
+   ===================================================================== */
+
+function criaExemplo() {
+  // título, projeto, coluna, começa e entrega (em dias, contando de hoje), pessoa, etapas, quantas estão feitas, capa
+  const lista = [
+    ['Banco de cenas no notebook', 0, 0, 5, 7, 0, 'Separar 10 ângulos|Gravar em lote', 0, true],
+    ['Planilha de metas de 2027', 3, 0, 7, 9, 0, 'Receita|Custos|Reserva', 0, true],
+    ['Novo formulário de contato', 2, 0, 6, 9, 2, 'Campos|Teste no celular', 0, false],
+    ['Textos da página inicial', 2, 1, 2, 4, 1, 'Título|Serviços|Depoimentos|Revisão', 1, true],
+    ['Roteiro da série de janeiro', 0, 1, 2, 5, 1, 'Temas|Ganchos|Falas', 0, false],
+    ['Fotos da recepção', 1, 1, 4, 5, 2, 'Marcar horário|Fotografar|Tratar', 0, false],
+    ['Fechar o caixa de dezembro', 3, 1, 5, 7, 0, 'Extratos|Notas|Conferir|Enviar', 0, false],
+    ['Página de vendas', 2, 2, -3, 0, 2, 'Oferta|Layout|Checkout|Celular|Velocidade|Publicar', 5, true],
+    ['Proposta comercial', 1, 2, -2, 2, 0, 'Escopo|Prazo|Valores|Revisão|Enviar', 3, true],
+    ['Gravar reel dos 5 apps', 0, 2, -1, 0, 0, 'Telas|Tripé|Gravar|Editar', 2, false],
+    ['Nota fiscal da clínica', 3, 3, -2, -1, 1, 'Emitir', 1, false],
+    ['Legenda do reel de Natal', 0, 3, -3, -2, 1, 'Escrever|Revisar', 2, false],
+    ['Reunião de abertura', 1, 3, -3, -3, 0, 'Pauta', 1, false],
+    ['Comprar domínio', 2, 3, -3, -3, 2, 'Registrar', 1, false],
+  ];
+  return {
+    projetos: PROJETOS.map((p) => p.exemplo),
+    pessoas: PESSOAS.map((p) => p.exemplo),
+    tarefas: lista.map(([titulo, projeto, coluna, inicio, entrega, pessoa, etapas, feitas, capa], i) => ({
+      id: 'e' + i, titulo, projeto, coluna, pessoa, capa,
+      inicio: soma(DIA_DO_EXEMPLO, inicio), entrega: soma(DIA_DO_EXEMPLO, entrega),
+      etapas: etapas.split('|').map((texto, n) => ({ texto, feita: n < feitas })),
+    })),
+  };
+}
+
+let etapa = 0, vez = 0, ocupado = false, sozinho = 0;
+
+const PASSEIO = [
+  async () => { // "Página de vendas" vai para Feito
+    const tarefa = dados.tarefas.find((t) => t.id === 'e7'), e = elementos.get('e7');
+    e.classList.add('levado');
+    e.style.top = e.offsetTop - 8 + 'px';
+    await espera(140);
+    tarefa.etapas.forEach((p) => { p.feita = true; });
+    encaixa(tarefa, FEITO, 0);
+    arruma();
+    await espera(480);
+    e.classList.remove('levado');
+  },
+  ...['linha', 'calendario', 'resumo'].map((nome) => async () => { vaiPara(nome); await espera(650); }),
+];
+
+async function proximoPasso() {
+  if (ocupado) return;
+  if (etapa >= PASSEIO.length) return recomeca();
+  if (!etapa) recomeca();
+  const minha = vez;
+  ocupado = true;
+  await PASSEIO[etapa]();
+  if (minha !== vez) return;
+  ocupado = false;
+  etapa++;
+}
+
+async function rodaSozinho() {
+  if (sozinho) { sozinho = 0; return; }
+  const minha = (sozinho = Date.now());
+  recomeca();
+  await espera(500);
+  while (sozinho === minha && modo === 'exemplo') {
+    await proximoPasso();
+    await espera(750);
+  }
+  if (sozinho === minha) sozinho = 0;
+}
+
+/* =====================================================================
+   12. COMEÇO
+   ===================================================================== */
+
+addEventListener('resize', ajusta);
+
+// Se a aba ficou aberta de um dia para o outro, vira o dia quando você volta para ela
+document.addEventListener('visibilitychange', () => { if (!document.hidden && modo === 'meu' && hoje !== paraTexto()) recomeca(); });
+
+addEventListener('DOMContentLoaded', async () => {
+  const letras = Promise.all([500, 600, 700].map((peso) => document.fonts.load(`${peso} 36px Inter`, 'Aáç'))).catch(() => {});
+  await Promise.race([letras, espera(2500)]); // sem internet, segue com a letra do sistema
+  ajusta();
+  cofre.abre('meu-tarefas', {
+    estado(mensagem) { $('#estado').textContent = mensagem; },
+    abriu(guardados) {
+      meus = guardados;
+      const escolha = cofre.local.le('meu-tarefas-modo');
+      modo = guardados && !escolha ? 'meu' : escolha || COMECA_NO;
+      recomeca();
+      document.body.classList.remove('abrindo');
+      document.body.dataset.pronto = 'sim';
+    },
+    mudou: recebe,
+  });
+});
+</script>
+
+</body>
+</html>
